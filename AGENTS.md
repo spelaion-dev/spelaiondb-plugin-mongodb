@@ -31,6 +31,7 @@ says only what is different in this repository.
   its text) and the rest against real servers. **A new type or reply shape is added there
   first.** `tests/conformance.rs`: SpelaionDB's conformance set through requests, against
   MongoDB and FerretDB, and `plugin.toml` checked against what the program says of itself.
+  `tests/unreached.rs`: a server that is not there; it needs none.
 - `testing/compose.yaml` and `ci/services.sh`: MongoDB 8.0 and FerretDB 2.
 - `plugin.toml`: the protocol version (1.1), the engine and the lowest SpelaionDB.
 
@@ -39,6 +40,10 @@ says only what is different in this repository.
   members a replica set names, and never through DNS (`mongodb+srv` is not offered; the crate's
   DNS resolver is not compiled in). SpelaionDB's core opens every route (tunnels, proxies,
   Kubernetes); a plugin that found servers by itself would go around them.
+- **A server that is not there is said at once** (SpelaionDB's SDB-795): MongoDB's driver tries
+  again until the limit and keeps the reason to itself, so `not_reached` opens and closes a
+  plain connection to the same host and port while the driver connects, and only its failure
+  counts. Never with a `connect_addr`: there, only the core's address is connected to.
 - **Settings** (`connect`'s `options`) are only `authSource` (default `admin`),
   `authMechanism` (`SCRAM-SHA-1` or `SCRAM-SHA-256`) and `replicaSet` (the expected set's
   name, never permission to discover its other members); anything else is refused, after the core
