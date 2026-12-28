@@ -2,7 +2,7 @@
 # The program's name, which is what SpelaionDB's plugins.toml pins.
 name = "spelaiondb-plugin-mongodb"
 description = "MongoDB for SpelaionDB, served as a plugin: MongoDB and the servers that speak its protocol"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/spelaion-dev/spelaiondb-plugin-mongodb"
