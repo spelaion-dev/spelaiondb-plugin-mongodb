@@ -28,6 +28,7 @@ use spelaion_driver_api::{
     ExecEvent, ExecOptions, IndexInfo, KeepAlive, ObjectInfo, ObjectKind, Result, SchemaColumn,
     SchemaInfo, TableInfo, TlsMode,
 };
+use tokio::net::TcpStream;
 use tokio::sync::{Notify, mpsc};
 
 pub use results::{LEFTOVERS, Layout, MAX_FIELDS};
@@ -85,14 +86,18 @@ impl Driver for MongoDriver {
         };
         // The driver connects lazily: a round trip says now whether the login works.
         let timeout = params.connect_timeout();
-        match tokio::time::timeout(
-            timeout,
-            client.database("admin").run_command(doc! { "ping": 1 }),
-        )
-        .await
-        {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => return Err(connection_error(error)),
+        let answer = async {
+            tokio::select! {
+                pong = async { client.database("admin").run_command(doc! { "ping": 1 }).await } => {
+                    pong.map(drop).map_err(connection_error)
+                }
+                // A route's address is the core's, on this machine: it takes every connection, and
+                // only the core knows whether the server at the other end was reached.
+                error = not_reached(params), if params.connect_addr.is_none() => Err(error),
+            }
+        };
+        match tokio::time::timeout(timeout, answer).await {
+            Ok(answered) => answered?,
             Err(_) => {
                 return Err(DriverError::Connection(format!(
                     "the server did not answer within {} s",
@@ -111,6 +116,21 @@ impl Driver for MongoDriver {
             running: Arc::new(Mutex::new(None)),
             _route: route,
         }))
+    }
+}
+
+/// Why the server's address cannot be connected to, in the system's words; it does not end if it
+/// can. MongoDB's driver keeps the reason to itself and tries again until the limit. This is
+/// asked while the driver connects, not before: it tries a name's addresses one by one and the
+/// driver several at once, so an address that never answers must not hold the driver back.
+async fn not_reached(params: &ConnectParams) -> DriverError {
+    let address = format!("{}:{}", params.host, params.port);
+    match TcpStream::connect(&address).await {
+        Ok(connected) => {
+            drop(connected);
+            std::future::pending().await
+        }
+        Err(error) => DriverError::Connection(format!("could not reach {address}: {error}")),
     }
 }
 
